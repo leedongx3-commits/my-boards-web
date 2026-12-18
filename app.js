@@ -621,7 +621,7 @@
   }
 
   function showToast(text, actionLabel, actionFn, ms) {
-    $('#toast-text').textContent = text;
+    $('toast-text').textContent = text;
     var btn = $('toast-action');
     if (actionLabel && typeof actionFn === 'function') {
       btn.textContent = actionLabel;
