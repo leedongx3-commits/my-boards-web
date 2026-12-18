@@ -1230,6 +1230,12 @@
     } else {
       document.body.removeAttribute('data-board');
       showGate();
+      $('gate-message').textContent = 'Google 계정으로 로그인해 주세요.';
+      var leftover = hasBackups();
+      $('gate-expired-text').textContent = leftover
+        ? '이 기기의 브라우저 저장소에 로컬 백업이 남아 있습니다. 공용 기기라면 삭제하세요.'
+        : '';
+      $('gate-expired').hidden = !leftover;
       setupGoogle();
     }
   }
