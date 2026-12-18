@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="개인 보드 웹앱 — Google 로그인 뒤에만 열리는 업무 · 생활 · 사생활 노트 보드">
+  <title>내 보드</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- ───────────────────────────── 로그인 게이트 ───────────────────────────── -->
+  <section id="gate" class="gate" hidden>
+    <div class="gate-card">
+      <div class="gate-brand">
+        <div class="gate-logo" aria-hidden="true">📋</div>
+        <h1>내 보드</h1>
+        <p>업무 · 생활 · 사생활 노트를 어디서든 한 화면에서</p>
+      </div>
+
+      <p id="gate-message" class="gate-message" role="status">Google 계정으로 로그인해 주세요.</p>
+      <div id="google-button" class="gate-google"></div>
+      <button id="gate-retry" class="btn btn-ghost btn-sm" type="button" hidden>다시 시도</button>
+
+      <div id="gate-config" class="notice notice-warn" hidden></div>
+
+      <div id="gate-expired" class="notice notice-warn" hidden>
+        <span id="gate-expired-text"></span>
+        <button id="gate-purge" class="btn btn-ghost btn-sm" type="button">이 기기의 로컬 백업 삭제</button>
+      </div>
+
+      <p class="gate-foot">로그인 정보는 이 브라우저 탭(sessionStorage)에만 보관되고, 보드 내용은 서버와 이 기기의 로컬 백업에만 저장됩니다.</p>
+    </div>
+  </section>
+
+  <!-- ──────────────────────────────── 앱 화면 ──────────────────────────────── -->
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <div class="topbar-title">
+        <span class="topbar-logo" aria-hidden="true">📋</span>
+        <strong>내 보드</strong>
+        <span id="me" class="me" title="로그인 계정"></span>
+      </div>
+      <div class="topbar-actions">
+        <button id="sync" class="sync sync-idle" type="button" title="동기화 상태">대기</button>
+        <button id="theme-btn" class="btn btn-ghost btn-sm" type="button" title="테마 바꾸기">🖥 자동</button>
+        <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">로그아웃</button>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="보드 선택">
+      <button class="tab" type="button" role="tab" aria-selected="true" data-board="work">💼 업무 보드</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-board="life">🏡 생활 보드</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-board="private">🔐 사생활 노트</button>
+    </nav>
+
+    <main class="main">
+      <div class="board-head">
+        <div class="board-head-text">
+          <h1 id="board-title">보드</h1>
+          <p id="board-subtitle" hidden></p>
+        </div>
+        <div id="board-chips" class="chips"></div>
+      </div>
+
+      <div class="toolbar">
+        <label class="search">
+          <span class="sr-only">이 보드에서 검색</span>
+          <input id="search-input" type="search" placeholder="이 보드에서 검색..." autocomplete="off" enterkeyhint="search">
+        </label>
+        <div class="toolbar-actions">
+          <button id="export-btn" class="btn btn-soft btn-sm" type="button">⬇ JSON 내보내기</button>
+          <button id="import-btn" class="btn btn-soft btn-sm" type="button">⬆ JSON 가져오기</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+
+      <p id="board-meta" class="board-meta" role="status"></p>
+
+      <div id="board" class="grid"></div>
+    </main>
+
+    <footer class="foot">
+      변경한 내용은 서버에 자동 저장되고, 이 브라우저의 로컬 백업(localStorage)에도 함께 보관됩니다.
+      공용 기기에서는 로그아웃할 때 로컬 백업을 삭제하세요.
+    </footer>
+  </div>
+
+  <!-- ─────────────────────────────── 확인 대화상자 ─────────────────────────────── -->
+  <div id="modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <h2 id="modal-title"></h2>
+      <p id="modal-text"></p>
+      <label id="modal-check" class="modal-check" hidden>
+        <input id="modal-checkbox" type="checkbox">
+        <span id="modal-check-label"></span>
+      </label>
+      <div class="modal-actions">
+        <button id="modal-cancel" class="btn btn-ghost" type="button">취소</button>
+        <button id="modal-ok" class="btn btn-primary" type="button">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─────────────────────────────────── 토스트 ─────────────────────────────────── -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <button id="toast-action" class="toast-action" type="button" hidden></button>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="app.js"></script>
+</body>
+</html>
