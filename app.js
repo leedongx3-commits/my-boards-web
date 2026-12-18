@@ -23,6 +23,8 @@
   var STATE_LABEL = { progress: '진행중', wait: '대기중', done: '완료' };
   var SYNC_DEBOUNCE_MS = 400;
   var IMPORT_MAX_BYTES = 1024 * 1024;
+  var AUTH_RETRY_DELAY_MS = 1500;
+  var AUTH_MAX_RETRIES = 1;
 
   var state = {
     session: null,
@@ -488,6 +490,29 @@
     }
   }
 
+  // Render 무료 플랜 슬립(Cold Start)을 로그인 전에 미리 깨워 둡니다. 실패해도 무시합니다.
+  function warmUpRelay() {
+    var base = relayBaseUrl();
+    if (!base) return;
+    try {
+      fetch(base + '/health', { cache: 'no-store' }).catch(function () { /* 슬립 깨우기 실패는 무시 */ });
+    } catch (err) { /* noop */ }
+  }
+
+  function readErrorDetail(res) {
+    return res.json().then(function (body) {
+      if (!body || typeof body !== 'object' || body.detail == null) return '';
+      return typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail);
+    }, function () { return ''; });
+  }
+
+  function authDetailSuffix(status, detail) {
+    var parts = [];
+    parts.push(status ? 'HTTP ' + status : '네트워크 오류');
+    if (detail) parts.push(String(detail));
+    return ' (' + parts.join(' · ') + ')';
+  }
+
   function handleGoogleCredential(response) {
     var idToken = response && response.credential;
     if (!idToken) return;
@@ -495,39 +520,88 @@
     $('gate-retry').hidden = true;
     var base = relayBaseUrl();
     if (!base) { setupGoogle(); return; }
-    fetch(base + '/api/auth/google', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id_token: idToken })
-    }).then(function (res) {
-      if (res.status === 403) {
-        $('gate-message').textContent = '이 Google 계정으로는 사용할 수 없어요. 허용된 계정으로 로그인해 주세요.';
-        $('gate-retry').hidden = false;
-        return null;
-      }
-      if (!res.ok) throw new Error('auth failed');
-      return res.json();
-    }).then(function (data) {
-      if (!data) return;
-      if (!data.token) throw new Error('no token');
-      state.session = {
-        token: data.token,
-        email: data.email || '',
-        name: data.name || '',
-        picture: data.picture || null,
-        exp: Date.now() + (Number(data.expires_in) || 86400) * 1000
-      };
-      writeSession();
-      enterApp();
-    }).catch(function () {
-      $('gate-message').textContent = '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+
+    var attempt = 0;
+    var lastStatus = 0;
+    var lastDetail = '';
+
+    function reportFailure() {
+      $('gate-message').textContent = '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.' + authDetailSuffix(lastStatus, lastDetail);
       $('gate-retry').hidden = false;
-    });
+    }
+
+    function retryOrFail() {
+      if (attempt < AUTH_MAX_RETRIES) {
+        attempt += 1;
+        $('gate-message').textContent = '서버를 준비하는 중이에요… 잠시 후 자동으로 다시 시도합니다.';
+        window.setTimeout(attemptAuth, AUTH_RETRY_DELAY_MS);
+        return;
+      }
+      reportFailure();
+    }
+
+    function attemptAuth() {
+      fetch(base + '/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: idToken }),
+        cache: 'no-store'
+      }).then(function (res) {
+        if (res.status === 403) {
+          return readErrorDetail(res).then(function (detail) {
+            $('gate-message').textContent = '이 Google 계정으로는 사용할 수 없어요. 허용된 계정으로 로그인해 주세요.' + authDetailSuffix(403, detail);
+            $('gate-retry').hidden = false;
+          });
+        }
+        if (res.status >= 500) {
+          lastStatus = res.status;
+          return readErrorDetail(res).then(function (detail) {
+            lastDetail = detail;
+            retryOrFail();
+          });
+        }
+        if (!res.ok) {
+          lastStatus = res.status;
+          return readErrorDetail(res).then(function (detail) {
+            lastDetail = detail;
+            reportFailure();
+          });
+        }
+        return res.json().then(function (data) {
+          if (!data || !data.token) {
+            lastStatus = res.status;
+            lastDetail = '응답에 세션 토큰이 없어요';
+            reportFailure();
+            return;
+          }
+          state.session = {
+            token: data.token,
+            email: data.email || '',
+            name: data.name || '',
+            picture: data.picture || null,
+            exp: Date.now() + (Number(data.expires_in) || 86400) * 1000
+          };
+          writeSession();
+          enterApp();
+        }, function () {
+          lastStatus = res.status;
+          lastDetail = '응답을 해석하지 못했어요';
+          reportFailure();
+        });
+      }, function () {
+        lastStatus = 0;
+        lastDetail = '';
+        retryOrFail();
+      });
+    }
+
+    attemptAuth();
   }
 
   function showGate() {
     $('app').hidden = true;
     $('gate').hidden = false;
+    warmUpRelay();
   }
 
   function enterApp() {
@@ -1209,6 +1283,7 @@
       $('gate-message').textContent = 'Google 계정으로 로그인해 주세요.';
       $('gate-retry').hidden = true;
       state.googleAttempts = 0;
+      warmUpRelay();
       setupGoogle();
     });
 
